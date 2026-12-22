@@ -1,0 +1,24 @@
+name: Build Musik
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      FFMPEG_KIT_TAG: v9.0.0
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Terapkan perubahan
+        run: |
+          git apply --ignore-whitespace ubah.patch
+          rm -rf Trop/Discord Trop/LastFM Trop/Canvas
+          rm Trop/Settings/{IntegrationsSettingsView,DiscordSettingsView,LastFMSettingsView}.swift
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: latest-stable
+      - name: Build IPA
+        run: bash ./build_ipa.sh
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: Trop-iOS
+          path: build/Trop.ipa
