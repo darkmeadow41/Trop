@@ -11,7 +11,7 @@ index f373095..44c98e5 100644
  			mainGroup = 14B576262FF190EF006B3990;
  			minimizedProjectReferenceProxies = 1;
 diff --git a/Trop/Audio/FullPlayerView.swift b/Trop/Audio/FullPlayerView.swift
-index 84a5265..cdc5c3d 100644
+index 84a5265..94316db 100644
 --- a/Trop/Audio/FullPlayerView.swift
 +++ b/Trop/Audio/FullPlayerView.swift
 @@ -6,6 +6,7 @@
@@ -22,7 +22,19 @@ index 84a5265..cdc5c3d 100644
  
  struct FullPlayerView: View {
      let onCollapse: () -> Void
-@@ -80,6 +81,19 @@ struct FullPlayerView: View {
+@@ -15,7 +16,10 @@ struct FullPlayerView: View {
+     @ObservedObject private var np = NowPlaying.shared
+     @State private var editingProgress: Float = 0
+     @State private var isEditingSlider = false
+-    @State private var collapseOffset: CGFloat = 0
++    // GestureState kembali ke 0 sendiri walau geseran dibatalkan sistem.
++    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.35, dampingFraction: 0.85)))
++    private var collapseOffset: CGFloat = 0
++    @State private var dismissOffset: CGFloat = 0
+ 
+     @ObservedObject private var likeStore = LikeStore.shared
+     private var isLiked: Bool {
+@@ -80,29 +84,30 @@ struct FullPlayerView: View {
                              .offset(y: -150)
                              .allowsHitTesting(false)
                      }
@@ -34,7 +46,7 @@ index 84a5265..cdc5c3d 100644
 +                                .scaledToFill()
 +                                .frame(width: geo.size.width, height: geo.size.height)
 +                                .clipped()
-+                                .overlay(Color.black.opacity(0.35))
++                                .overlay(Color.black.opacity(0.18))
 +                        }
 +                        .ignoresSafeArea()
 +                        .allowsHitTesting(false)
@@ -42,22 +54,128 @@ index 84a5265..cdc5c3d 100644
                  }
  
                  if !showLyrics && !showQueue && !np.isVideoMode {
-@@ -283,10 +297,12 @@ struct FullPlayerView: View {
-                 collapseOffset = value.translation.height
+                     artwork
+-                        .frame(maxWidth: .infinity)
+-                        .frame(height: min(
+-                            (geometry.size.height + geometry.safeAreaInsets.top) * 0.58,
+-                            geometry.size.height * 0.66
+-                        ))
+-                        .compositingGroup()
+-                        .clipped()
+-                        .mask {
+-                            LinearGradient(
+-                                stops: [
+-                                    .init(color: .white, location: 0),
+-                                    .init(color: .white, location: 0.62),
+-                                    .init(color: .clear, location: 1)
+-                                ],
+-                                startPoint: .top,
+-                                endPoint: .bottom
+-                            )
+-                        }
+-                        .offset(y: -geometry.safeAreaInsets.top)
++                        .aspectRatio(1, contentMode: .fit)
++                        .clipShape(RoundedRectangle(cornerRadius: 10))
++                        .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
++                        .scaleEffect(np.isPlaying ? 1 : 0.66)
++                        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: np.isPlaying)
++                        .frame(width: geometry.size.width - 80, height: geometry.size.height * 0.43)
++                        .padding(.top, 40)
+                         .frame(maxHeight: .infinity, alignment: .top)
+                 }
+ 
+@@ -137,7 +142,8 @@ struct FullPlayerView: View {
+                             editingProgress: $editingProgress,
+                             isEditingSlider: $isEditingSlider,
+                             pendingRoute: $pendingRoute,
+-                            progressSlider: { progressSlider }
++                            progressSlider: { progressSlider },
++                            onLyrics: { withAnimation(.easeInOut(duration: 0.3)) { showQueue = false; showLyrics = true } }
+                         )
+                     } else {
+                         Color.clear.frame(height: isCompact ? 4 : 8)
+@@ -148,38 +154,6 @@ struct FullPlayerView: View {
+                             .padding(.horizontal, horizontalPadding)
+                             .padding(.bottom, isCompact ? 10 : 14)
+ 
+-                        Group {
+-                            if let activeLyricText {
+-                                Button {
+-                                    withAnimation(.easeInOut(duration: 0.3)) {
+-                                        showLyrics = true
+-                                    }
+-                                } label: {
+-                                    HStack(spacing: 8) {
+-                                        Text(activeLyricText)
+-                                            .font(.system(size: 14, weight: .medium))
+-                                            .lineLimit(1)
+-                                            .truncationMode(.tail)
+-                                            .frame(maxWidth: .infinity, alignment: .leading)
+-
+-                                        Image(systemName: "chevron.right")
+-                                            .font(.system(size: 10, weight: .semibold))
+-                                            .foregroundStyle(.white.opacity(0.55))
+-                                    }
+-                                    .foregroundStyle(.white.opacity(0.82))
+-                                    .contentShape(Rectangle())
+-                                }
+-                                .buttonStyle(.plain)
+-                                .padding(.horizontal, horizontalPadding)
+-                                .padding(.bottom, 8)
+-                                .accessibilityLabel("Current lyric: \(activeLyricText). Open lyrics")
+-                            } else {
+-                                Color.clear
+-                            }
+-                        }
+-                        .frame(maxWidth: .infinity)
+-                        .frame(height: 33, alignment: .bottom)
+-
+                         HStack(spacing: 0) {
+                             Spacer(minLength: 0)
+                             progressSlider
+@@ -204,17 +178,16 @@ struct FullPlayerView: View {
+ 
+                         SecondaryActionsRow(
+                             showQueue: $showQueue,
+-                            isRepeatOn: $np.isRepeatOn
++                            isRepeatOn: $np.isRepeatOn,
++                            onLyrics: { withAnimation(.easeInOut(duration: 0.3)) { showLyrics = true } }
+                         )
+-                        .scaleEffect(isCompact ? 0.92 : 1)
+ 
+                         Color.clear.frame(height: isCompact ? 2 : 8)
+                     }
+                 }
+                 .frame(maxWidth: .infinity)
+             }
+-            .offset(y: collapseOffset)
+-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: collapseOffset)
++            .offset(y: max(collapseOffset, dismissOffset))
+             .animation(.easeInOut(duration: 0.35), value: showQueue)
+             .simultaneousGesture(collapseDrag)
+             .onChange(of: np.videoId) { _, _ in
+@@ -277,15 +250,16 @@ struct FullPlayerView: View {
+     /// Swipe down anywhere to collapse. Vertical-dominant drags only.
+     private var collapseDrag: some Gesture {
+         DragGesture(minimumDistance: 12)
+-            .onChanged { value in
++            .updating($collapseOffset) { value, offset, _ in
+                 guard value.translation.height > 0,
+                       value.translation.height > abs(value.translation.width) else { return }
+-                collapseOffset = value.translation.height
++                offset = value.translation.height
              }
              .onEnded { value in
 -                defer { collapseOffset = 0 }
                  let isVertical = value.translation.height > abs(value.translation.width)
 -                if isVertical, value.translation.height > 140 {
-+                // Sentakan cepat juga menutup pemutar; posisi jari dipertahankan.
++                // Sentakan cepat juga menutup pemutar.
 +                if isVertical, value.translation.height > 140 || value.predictedEndTranslation.height > 320 {
++                    dismissOffset = value.translation.height
                      onCollapse()
-+                } else {
-+                    collapseOffset = 0
                  }
              }
-     }
-@@ -411,15 +427,6 @@ struct FullPlayerView: View {
+@@ -411,15 +385,6 @@ struct FullPlayerView: View {
              } else {
                  ZStack {
                      artworkImage
@@ -73,16 +191,7 @@ index 84a5265..cdc5c3d 100644
                  }
                  .onTapGesture {
                      guard np.hasVideo else { return }
-@@ -428,6 +435,8 @@ struct FullPlayerView: View {
-                 }
-             }
-         }
-+        .scaleEffect(np.isPlaying || np.isVideoMode ? 1 : 0.8)
-+        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: np.isPlaying)
-         .offset(x: artworkEntryOffset)
-         .gesture(artworkSwipe)
-     }
-@@ -494,3 +503,24 @@ struct FullPlayerView: View {
+@@ -494,3 +459,24 @@ struct FullPlayerView: View {
      }
  
  }
@@ -107,6 +216,19 @@ index 84a5265..cdc5c3d 100644
 +        return result
 +    }
 +}
+diff --git a/Trop/Audio/Lyrics/LyricsMenuSheet.swift b/Trop/Audio/Lyrics/LyricsMenuSheet.swift
+index d9fe0c8..42cf66c 100644
+--- a/Trop/Audio/Lyrics/LyricsMenuSheet.swift
++++ b/Trop/Audio/Lyrics/LyricsMenuSheet.swift
+@@ -107,7 +107,7 @@ struct LyricsMenuSheet: View {
+                 Image(systemName: icon)
+                     .font(.system(size: 19, weight: .medium))
+                     .foregroundStyle(settings.accentColor)
+-                Text(label)
++                Text(LocalizedStringKey(label))
+                     .font(.caption)
+                     .foregroundStyle(.primary)
+             }
 diff --git a/Trop/Audio/Lyrics/LyricsView.swift b/Trop/Audio/Lyrics/LyricsView.swift
 index 46bbbe5..a757e22 100644
 --- a/Trop/Audio/Lyrics/LyricsView.swift
@@ -120,11 +242,226 @@ index 46bbbe5..a757e22 100644
              scrollProxy?.scrollTo(targetID, anchor: .center)
          }
      }
+diff --git a/Trop/Audio/MarqueeText.swift b/Trop/Audio/MarqueeText.swift
+index 3f2b9ab..133e6d8 100644
+--- a/Trop/Audio/MarqueeText.swift
++++ b/Trop/Audio/MarqueeText.swift
+@@ -7,192 +7,19 @@
+ 
+ import SwiftUI
+ 
++/// Judul satu baris yang diam; teks panjang dipotong dengan "…".
+ struct MarqueeText: View {
+-    // MARK: - Public properties
+     let text: String
+     var font: Font = .body
+     var frameHeight: CGFloat = 24
+     var textColor: Color = .white
+ 
+-    // MARK: - State
+-    @State private var offset: CGFloat = 0
+-    @State private var isAnimating = false
+-    @State private var animationTask: Task<Void, Never>?
+-    @State private var measuredWidth: CGFloat = 0
+-    @State private var containerWidth: CGFloat = 0
+-
+-    // MARK: - Constants
+-    private let fadeWidth: CGFloat = 12
+-    private let speed: CGFloat = 20            // points per second
+-    private let startDelay: UInt64 = 2_000_000_000
+-    private let endPause: UInt64 = 1_000_000_000
+-    private let overflowThreshold: CGFloat = 15
+-
+-    private var overflow: CGFloat {
+-        max(0, measuredWidth - containerWidth)
+-    }
+-
+-    private var shouldScroll: Bool {
+-        overflow > overflowThreshold
+-    }
+-
+-    var body: some View {
+-        GeometryReader { geo in
+-            let width = geo.size.width
+-
+-            // MARK: - Single Text view
+-            ZStack(alignment: .leading) {
+-                Text(text)
+-                    .font(font)
+-                    .lineLimit(1)
+-                    .fixedSize()
+-                    .background(TextWidthReader())
+-                    .offset(x: offset)
+-                    .foregroundStyle(textColor)
+-            }
+-            .frame(width: width, height: geo.size.height, alignment: .leading)
+-            .clipped()
+-            .mask(fadeMask(width: width))
+-            .onAppear {
+-                containerWidth = width
+-                ensureTask()
+-            }
+-            .onDisappear {
+-                stop()
+-            }
+-            .onChange(of: width) { _, newWidth in
+-                let wasScrolling = shouldScroll
+-                containerWidth = newWidth
+-                if wasScrolling != shouldScroll {
+-                    restart()
+-                }
+-            }
+-            .onPreferenceChange(TextWidthKey.self) { newWidth in
+-                // Ignore sub-point jitter — only restart on real overflow flips.
+-                guard abs(newWidth - measuredWidth) > 1 else { return }
+-                let wasScrolling = shouldScroll
+-                measuredWidth = newWidth
+-                if wasScrolling != shouldScroll {
+-                    restart()
+-                }
+-            }
+-        }
+-        .frame(height: frameHeight)
+-        .accessibilityLabel(text)
+-        .onChange(of: text) { oldText, newText in
+-            guard oldText != newText else { return }
+-            restart()
+-        }
+-    }
+-
+-    // MARK: - Fade mask
+-    private func fadeMask(width: CGFloat) -> some View {
+-        let safe = max(width, 1)
+-        let trailingFade = shouldScroll ? min(fadeWidth, safe / 2) : 0
+-        let leadingFade = (shouldScroll && offset < 0) ? min(fadeWidth, safe / 2) : 0
+-        let start = leadingFade / safe
+-        let end = 1 - trailingFade / safe
+-        return LinearGradient(
+-            stops: [
+-                .init(color: .clear, location: 0),
+-                .init(color: .black, location: start),
+-                .init(color: .black, location: end),
+-                .init(color: .clear, location: 1)
+-            ],
+-            startPoint: .leading,
+-            endPoint: .trailing
+-        )
+-    }
+-
+-    // MARK: - Animation task
+-    private func ensureTask() {
+-        // Never spin the infinite loop for non-overflowing text — this was
+-        // the "always-animating" churn: a task per MarqueeText that slept
+-        // 2s then re-checked forever even when nothing would scroll.
+-        guard shouldScroll, animationTask == nil else { return }
+-        startTask()
+-    }
+-
+-    private func startTask() {
+-        animationTask?.cancel()
+-        // Static text needs no task at all.
+-        guard shouldScroll else {
+-            animationTask = nil
+-            resetOffset()
+-            return
+-        }
+-        animationTask = Task { @MainActor in
+-            while !Task.isCancelled {
+-                resetOffset()
+-
+-                try? await Task.sleep(nanoseconds: startDelay)
+-                guard !Task.isCancelled else { break }
+-
+-                guard shouldScroll else {
+-                    break
+-                }
+-
+-                let distance = overflow + fadeWidth
+-                let duration = Double(distance / speed)
+-
+-                isAnimating = true
+-                withAnimation(animationCurve(duration: duration)) {
+-                    offset = -distance
+-                }
+-
+-                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+-                guard !Task.isCancelled else { break }
+-
+-                try? await Task.sleep(nanoseconds: endPause)
+-                guard !Task.isCancelled else { break }
+-            }
+-            if !Task.isCancelled {
+-                animationTask = nil
+-            }
+-        }
+-    }
+-
+-    private func restart() {
+-        // Tearing down first avoids stacking tasks when width/text flaps.
+-        stop()
+-        ensureTask()
+-    }
+-
+-    private func stop() {
+-        animationTask?.cancel()
+-        animationTask = nil
+-        resetOffset()
+-        isAnimating = false
+-    }
+-
+-    // MARK: - Reset position
+-    private func resetOffset() {
+-        var transaction = Transaction()
+-        transaction.disablesAnimations = true
+-        withTransaction(transaction) {
+-            offset = 0
+-        }
+-        isAnimating = false
+-    }
+-
+-    private func animationCurve(duration: Double) -> Animation {
+-        .timingCurve(0.25, 0.1, 0.25, 1, duration: duration)
+-    }
+-}
+-
+-// MARK: - Measurement helpers
+-private struct TextWidthKey: PreferenceKey {
+-    static let defaultValue: CGFloat = 0
+-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+-        value = nextValue()
+-    }
+-}
+-
+-private struct TextWidthReader: View {
+     var body: some View {
+-        GeometryReader { geo in
+-            Color.clear
+-                .preference(key: TextWidthKey.self, value: geo.size.width)
+-        }
++        Text(text)
++            .font(font)
++            .foregroundStyle(textColor)
++            .lineLimit(1)
++            .truncationMode(.tail)
++            .frame(maxWidth: .infinity, minHeight: frameHeight, maxHeight: frameHeight, alignment: .leading)
+     }
+ }
 diff --git a/Trop/Audio/MiniPlayerBarView.swift b/Trop/Audio/MiniPlayerBarView.swift
-index 1a7a4a2..c1bfba5 100644
+index 1a7a4a2..9249511 100644
 --- a/Trop/Audio/MiniPlayerBarView.swift
 +++ b/Trop/Audio/MiniPlayerBarView.swift
-@@ -68,25 +68,23 @@ struct MiniPlayerBarView: View {
+@@ -40,9 +40,7 @@ struct MiniPlayerBarView: View {
+         48
+     }
+ 
+-    private var artworkSize: CGFloat {
+-        30
+-    }
++    private var artworkSize: CGFloat { 48 }
+ 
+     private var isDarkMode: Bool {
+         if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+@@ -68,25 +66,23 @@ struct MiniPlayerBarView: View {
          HStack(spacing: 0) {
              pagingArea
              playPauseButton
@@ -163,7 +500,15 @@ index 1a7a4a2..c1bfba5 100644
          .onChange(of: np.videoId) { _, _ in
              dragOffset = 0
              preloadLyrics()
-@@ -344,3 +342,12 @@ private func cachedArtwork(for videoId: String) -> UIImage? {
+@@ -130,7 +126,6 @@ struct MiniPlayerBarView: View {
+             .offset(x: dragOffset)
+             .clipped()
+             .contentShape(Rectangle())
+-            .gesture(dragGesture(pageWidth: pageWidth))
+             .onTapGesture { onExpand() }
+         }
+         .frame(height: barHeight)
+@@ -344,3 +339,12 @@ private func cachedArtwork(for videoId: String) -> UIImage? {
      guard let url = URL(string: NowPlaying.artworkURL(for: videoId)) else { return nil }
      return ArtworkLoader.cachedImage(for: url)?.centerCroppedSquare()
  }
@@ -188,11 +533,123 @@ index 334ef8c..3d20b1d 100644
      }
  
      /// Convenience pushing a `SongItem`'s metadata into the player state.
+diff --git a/Trop/Audio/PlayerComponents.swift b/Trop/Audio/PlayerComponents.swift
+index d26ac64..08a8eab 100644
+--- a/Trop/Audio/PlayerComponents.swift
++++ b/Trop/Audio/PlayerComponents.swift
+@@ -138,9 +138,19 @@ struct PlayerTransportAirPlayFooter: View {
+ struct SecondaryActionsRow: View {
+     @Binding var showQueue: Bool
+     @Binding var isRepeatOn: Bool
++    var onLyrics: (() -> Void)?
+ 
+     var body: some View {
+         HStack(spacing: 0) {
++            Button { onLyrics?() } label: {
++                Image(systemName: "quote.bubble")
++                    .font(.title3)
++                    .foregroundStyle(.white.opacity(onLyrics == nil ? 0.3 : 0.7))
++            }
++            .disabled(onLyrics == nil)
++            .accessibilityLabel("Lyrics")
++            .frame(maxWidth: .infinity)
++
+             PlayerAirPlayControl()
+                 .frame(maxWidth: .infinity)
+ 
+@@ -172,7 +182,8 @@ struct SecondaryActionsRow: View {
+             }
+             .frame(maxWidth: .infinity)
+         }
+-        .padding(.vertical, 16)
++        .padding(.vertical, 8)
++        .padding(.horizontal, 16)
+     }
+ }
+ 
+diff --git a/Trop/Audio/PlayerMenuSheet.swift b/Trop/Audio/PlayerMenuSheet.swift
+index 384107f..ed03fdb 100644
+--- a/Trop/Audio/PlayerMenuSheet.swift
++++ b/Trop/Audio/PlayerMenuSheet.swift
+@@ -33,7 +33,7 @@ struct PlayerMenuSheet: View {
+     @ObservedObject private var downloadManager = DownloadManager.shared
+ 
+     var body: some View {
+-        SheetChrome {
++        SheetChrome(hidesRootBar: true) {
+             Group {
+                 eqVolumeCard
+                 actionGrid
+@@ -142,36 +142,12 @@ struct PlayerMenuSheet: View {
+             }
+             .buttonStyle(.plain)
+ 
+-            Image(systemName: volumeIconName)
+-                .font(.callout)
+-                .foregroundStyle(settings.accentColor)
+-                .frame(width: 24)
+-
+-            VolumeSlider(
+-                value: Binding(
+-                    get: { settings.playerVolume },
+-                    set: { newValue in
+-                        settings.playerVolume = newValue.clamped01
+-                        PlayerController.shared.applyPlayerVolume()
+-                    }
+-                ),
+-                accentColor: settings.accentColor
+-            )
+-            .accessibilityLabel("App volume")
+         }
++        .frame(maxWidth: .infinity)
+         .padding(16)
+         .background(cardBackground)
+     }
+ 
+-    private var volumeIconName: String {
+-        switch settings.playerVolume {
+-        case ..<0.01: return "speaker.slash.fill"
+-        case ..<0.34: return "speaker.wave.1.fill"
+-        case ..<0.67: return "speaker.wave.2.fill"
+-        default: return "speaker.wave.3.fill"
+-        }
+-    }
+-
+     // MARK: - Quick Actions
+ 
+     private var actionGrid: some View {
+@@ -204,7 +180,7 @@ struct PlayerMenuSheet: View {
+                 Image(systemName: icon)
+                     .font(.system(size: 20, weight: .medium))
+                     .foregroundStyle(settings.accentColor)
+-                Text(label)
++                Text(LocalizedStringKey(label))
+                     .font(.caption)
+                     .foregroundStyle(.primary)
+             }
+@@ -532,7 +508,7 @@ struct SongDetailsView: View {
+ 
+     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+         VStack(alignment: .leading, spacing: 0) {
+-            Text(title)
++            Text(LocalizedStringKey(title))
+                 .font(.footnote.weight(.semibold))
+                 .foregroundStyle(.secondary)
+                 .padding(.horizontal, 16)
+@@ -549,7 +525,7 @@ struct SongDetailsView: View {
+ 
+     private func row(_ label: String, _ value: String, monospaced: Bool = false) -> some View {
+         HStack(alignment: .top) {
+-            Text(label)
++            Text(LocalizedStringKey(label))
+                 .font(.callout)
+                 .foregroundStyle(.secondary)
+             Spacer(minLength: 16)
 diff --git a/Trop/Audio/QueueView.swift b/Trop/Audio/QueueView.swift
-index e509593..fc00511 100644
+index e509593..c7200dd 100644
 --- a/Trop/Audio/QueueView.swift
 +++ b/Trop/Audio/QueueView.swift
-@@ -15,6 +15,7 @@ struct QueueView<ProgressSlider: View>: View {
+@@ -15,11 +15,13 @@ struct QueueView<ProgressSlider: View>: View {
      @Binding var showQueue: Bool
      @Binding var isShuffleOn: Bool
      @Binding var isRepeatOn: Bool
@@ -200,7 +657,44 @@ index e509593..fc00511 100644
      @Binding var editingProgress: Float
      @Binding var isEditingSlider: Bool
      let pendingRoute: Binding<DetailRoute?>
-@@ -178,6 +179,14 @@ struct QueueView<ProgressSlider: View>: View {
+     @ViewBuilder var progressSlider: () -> ProgressSlider
+     var isVideoMode: Bool = false
++    var onLyrics: (() -> Void)?
+ 
+     @State private var showSongMenu = false
+ 
+@@ -95,26 +97,14 @@ struct QueueView<ProgressSlider: View>: View {
+                     onNext: { np.playNext() }
+                 )
+             } else {
+-                VStack(spacing: 16) {
+-                    progressSlider()
+-                        .padding(.top, 16)
+-
+-                    PlaybackControlsRow(
+-                        isPlaying: np.isPlaying,
+-                        hasPrevious: np.hasPrevious,
+-                        hasNext: np.hasNext,
+-                        onPrevious: { np.playPrevious() },
+-                        onPlayPause: { player.togglePlayPause() },
+-                        onNext: { np.playNext() }
+-                    )
+-                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: np.isPlaying)
+-
++                VStack(spacing: 8) {
+                     SecondaryActionsRow(
+                         showQueue: $showQueue,
+-                        isRepeatOn: $isRepeatOn
++                        isRepeatOn: $isRepeatOn,
++                        onLyrics: onLyrics
+                     )
+                 }
+-                .padding(.bottom, 16)
++                .padding(.bottom, 4)
+             }
+         }
+     }
+@@ -178,6 +168,14 @@ struct QueueView<ProgressSlider: View>: View {
                  }
              }
              pillButton(isOn: $isRepeatOn, icon: "repeat")
@@ -215,16 +709,93 @@ index e509593..fc00511 100644
          }
          .padding(.horizontal, 20)
          .padding(.vertical, 8)
+@@ -202,7 +200,7 @@ struct QueueView<ProgressSlider: View>: View {
+ 
+     private var queueListHeaderRow: some View {
+         HStack {
+-            Text("Queue")
++            Text("Up Next")
+                 .font(.subheadline.weight(.semibold))
+                 .foregroundStyle(.white)
+                 .textCase(.uppercase)
+diff --git a/Trop/Components/MenuCard.swift b/Trop/Components/MenuCard.swift
+index 78b1b9a..11d341d 100644
+--- a/Trop/Components/MenuCard.swift
++++ b/Trop/Components/MenuCard.swift
+@@ -13,8 +13,10 @@ import SwiftUI
+ /// carrying that modifier (it must live inside the NavigationStack).
+ struct SheetChrome<Content: View>: View {
+     let content: Content
++    let hidesRootBar: Bool
+ 
+-    init(@ViewBuilder content: () -> Content) {
++    init(hidesRootBar: Bool = false, @ViewBuilder content: () -> Content) {
++        self.hidesRootBar = hidesRootBar
+         self.content = content()
+     }
+ 
+@@ -28,6 +30,7 @@ struct SheetChrome<Content: View>: View {
+             }
+             .background(Color(.systemGroupedBackground))
+             .navigationBarTitleDisplayMode(.inline)
++            .navigationBarHidden(hidesRootBar)
+         }
+         .presentationDetents([.medium, .large])
+         .presentationDragIndicator(.visible)
+@@ -85,7 +88,7 @@ struct MenuRowLabel: View {
+                 .foregroundStyle(destructive ? Color.red : settings.accentColor)
+                 .frame(width: 26)
+             VStack(alignment: .leading, spacing: 2) {
+-                Text(title)
++                Text(LocalizedStringKey(title))
+                     .font(.body)
+                     .foregroundStyle(destructive ? Color.red : Color.primary)
+                 if let subtitle, !subtitle.isEmpty {
+diff --git a/Trop/Components/SongMenuSheet.swift b/Trop/Components/SongMenuSheet.swift
+index e033ce2..23f685d 100644
+--- a/Trop/Components/SongMenuSheet.swift
++++ b/Trop/Components/SongMenuSheet.swift
+@@ -224,7 +224,7 @@ struct SongMenuSheet: View {
+                 Image(systemName: icon)
+                     .font(.system(size: 20, weight: .medium))
+                     .foregroundStyle(settings.accentColor)
+-                Text(label)
++                Text(LocalizedStringKey(label))
+                     .font(.caption)
+                     .foregroundStyle(.primary)
+             }
+diff --git a/Trop/Components/TabHeaderView.swift b/Trop/Components/TabHeaderView.swift
+index 148ec88..eddd6e2 100644
+--- a/Trop/Components/TabHeaderView.swift
++++ b/Trop/Components/TabHeaderView.swift
+@@ -18,7 +18,7 @@ struct TabHeaderView: View {
+ 
+     var body: some View {
+         HStack(alignment: .center) {
+-            Text(title)
++            Text(LocalizedStringKey(title))
+                 .font(.largeTitle)
+                 .fontWeight(.bold)
+             Spacer()
 diff --git a/Trop/ContentView.swift b/Trop/ContentView.swift
-index fc3b188..867b872 100644
+index fc3b188..92f3ef8 100644
 --- a/Trop/ContentView.swift
 +++ b/Trop/ContentView.swift
+@@ -26,7 +26,7 @@ struct ContentView: View {
+ 
+                 LibraryView()
+                     .tabItem {
+-                        Label("Library", systemImage: "music.note.square.stack")
++                        Label("Library", systemImage: "dot.radiowaves.left.and.right")
+                     }
+                     .tag(1)
+ 
 @@ -52,13 +52,13 @@ struct ContentView: View {
                          from: nil,
                          for: nil
                      )
 -                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
++                    withAnimation(.spring(response: 0.35, dampingFraction: 0.92)) {
                          isExpanded = true
                      }
                  })
@@ -242,7 +813,7 @@ index fc3b188..867b872 100644
              if isExpanded {
                  FullPlayerView(onCollapse: {
 -                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
++                    withAnimation(.spring(response: 0.35, dampingFraction: 0.92)) {
                          isExpanded = false
                      }
                  })
@@ -256,14 +827,14 @@ index fc3b188..867b872 100644
              // the pushed page is visible underneath.
              if route != nil {
 -                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-+                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
++                withAnimation(.spring(response: 0.35, dampingFraction: 0.92)) {
                      isExpanded = false
                  }
              }
          }
          .onReceive(AppRouter.shared.$playerExpandToken.dropFirst()) { _ in
 -            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-+            withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
++            withAnimation(.spring(response: 0.35, dampingFraction: 0.92)) {
                  isExpanded = true
              }
          }
@@ -356,10 +927,10 @@ index a084e53..f1ccafa 100644
          trackSearchHistory = Self.load(Keys.trackSearchHistory, default: true)
          trackPlayHistory = Self.load(Keys.trackPlayHistory, default: true)
 diff --git a/Trop/Settings/SettingsView.swift b/Trop/Settings/SettingsView.swift
-index ba24c4f..cbd9dcb 100644
+index ba24c4f..81391a2 100644
 --- a/Trop/Settings/SettingsView.swift
 +++ b/Trop/Settings/SettingsView.swift
-@@ -45,14 +45,6 @@ struct SettingsView: View {
+@@ -45,21 +45,6 @@ struct SettingsView: View {
                  Text("Content & Lyrics")
              }
  
@@ -371,9 +942,16 @@ index ba24c4f..cbd9dcb 100644
 -                Text("Integrations")
 -            }
 -
-             Section {
-                 SettingsNavigationRow("About", icon: "info.circle") {
-                     AboutSettingsView()
+-            Section {
+-                SettingsNavigationRow("About", icon: "info.circle") {
+-                    AboutSettingsView()
+-                }
+-            } header: {
+-                Text("About")
+-            }
+         }
+         .navigationTitle("Settings")
+         .navigationBarTitleDisplayMode(.inline)
 diff --git a/Trop/TropApp.swift b/Trop/TropApp.swift
 index 9794762..7061cab 100644
 --- a/Trop/TropApp.swift
@@ -389,10 +967,10 @@ index 9794762..7061cab 100644
      /// Re-applies mpv playback settings whenever the user changes the
 diff --git a/Trop/id.lproj/Localizable.strings b/Trop/id.lproj/Localizable.strings
 new file mode 100644
-index 0000000..6a1ea37
+index 0000000..39abee6
 --- /dev/null
 +++ b/Trop/id.lproj/Localizable.strings
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,107 @@
 +"About" = "Tentang";
 +"Accent Color" = "Warna Aksen";
 +"Account" = "Akun";
@@ -492,3 +1070,11 @@ index 0000000..6a1ea37
 +"Songs you like will appear here" = "Lagu yang kamu sukai muncul di sini";
 +"Songs you play will appear here." = "Lagu yang kamu putar muncul di sini.";
 +"Your recent searches will appear here." = "Pencarian terakhirmu muncul di sini.";
++"View Album" = "Lihat Album";
++"Download" = "Unduh";
++"Metadata & stream information" = "Metadata & informasi stream";
++"Pin to Quick Picks" = "Sematkan ke Pilihan Cepat";
++"Unpin from Quick Picks" = "Lepas dari Pilihan Cepat";
++"Playlist" = "Daftar Putar";
++"Copy Link" = "Salin Tautan";
++"Up Next" = "Berikutnya";
